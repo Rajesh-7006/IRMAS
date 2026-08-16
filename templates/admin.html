@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>IRMAS Admin Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+</head>
+
+<body>
+
+<header class="top-header">
+
+    <div>
+
+        <div class="logo">
+            IRMAS
+        </div>
+
+        <div class="header-subtitle">
+            Indian Railway Management & Monitoring System
+        </div>
+
+    </div>
+
+    <nav>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/logout">
+            Logout
+        </a>
+
+    </nav>
+
+</header>
+
+
+<main class="container">
+
+    <!-- ========================================= -->
+    <!-- PAGE TITLE -->
+    <!-- ========================================= -->
+
+    <section class="page-heading">
+
+        <h1>
+            Admin Dashboard
+        </h1>
+
+        <p>
+            Free Space Management
+        </p>
+
+    </section>
+
+
+    <!-- ========================================= -->
+    <!-- COMPARTMENT SETUP -->
+    <!-- ========================================= -->
+
+    <section class="dashboard-card">
+
+        <h2>
+            Compartment Setup
+        </h2>
+
+        <p class="section-description">
+
+            Enter the compartment name and total passenger capacity.
+
+        </p>
+
+
+        {% if request.args.get("saved") %}
+
+        <div class="success-message">
+
+            Compartment saved successfully.
+
+        </div>
+
+        {% endif %}
+
+
+        {% if request.args.get("error") %}
+
+        <div class="error-message">
+
+            {{ request.args.get("error") }}
+
+        </div>
+
+        {% endif %}
+
+
+        <form
+            method="POST"
+            action="{{ url_for('save_compartment') }}"
+            class="compartment-form"
+        >
+
+            <div class="form-group">
+
+                <label for="compartment_name">
+
+                    Compartment Name
+
+                </label>
+
+                <input
+                    type="text"
+                    id="compartment_name"
+                    name="compartment_name"
+                    placeholder="Example: S1"
+                    value="{{ compartment_name if compartment_name != 'Not Configured' else '' }}"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="total_capacity">
+
+                    Total Compartment Occupancy
+
+                </label>
+
+                <input
+                    type="number"
+                    id="total_capacity"
+                    name="total_capacity"
+                    placeholder="Example: 20"
+                    min="1"
+                    value="{{ total_capacity if total_capacity > 0 else '' }}"
+                    required
+                >
+
+            </div>
+
+
+            <button
+                type="submit"
+                class="button primary-button">
+
+                Save Compartment
+
+            </button>
+
+        </form>
+
+    </section>
+
+
+    <!-- ========================================= -->
+    <!-- OCCUPANCY DASHBOARD -->
+    <!-- ========================================= -->
+
+    <section class="dashboard-card">
+
+        <div class="section-header">
+
+            <div>
+
+                <h2>
+                    Compartment Monitoring
+                </h2>
+
+                <p class="section-description">
+                    Live occupancy information.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <div class="occupancy-header">
+
+            <div>
+
+                <span class="small-label">
+                    COMPARTMENT
+                </span>
+
+                <strong id="display-compartment">
+                    {{ compartment_name }}
+                </strong>
+
+            </div>
+
+        </div>
+
+
+        <!-- ========================================= -->
+        <!-- LED STYLE DISPLAY -->
+        <!-- ========================================= -->
+
+        <div class="led-display">
+
+            <div class="led-item">
+
+                <span class="led-label">
+                    TOTAL CAPACITY
+                </span>
+
+                <span
+                    class="led-value"
+                    id="display-capacity">
+
+                    {{ total_capacity }}
+
+                </span>
+
+            </div>
+
+
+            <div class="led-item">
+
+                <span class="led-label">
+                    PEOPLE INSIDE
+                </span>
+
+                <span
+                    class="led-value"
+                    id="display-people">
+
+                    0
+
+                </span>
+
+            </div>
+
+
+            <div class="led-item">
+
+                <span class="led-label">
+                    AVAILABLE
+                </span>
+
+                <span
+                    class="led-value"
+                    id="display-available">
+
+                    {{ total_capacity }}
+
+                </span>
+
+            </div>
+
+
+            <div class="led-item">
+
+                <span class="led-label">
+                    OCCUPANCY
+                </span>
+
+                <span
+                    class="led-value"
+                    id="display-percentage">
+
+                    0%
+
+                </span>
+
+            </div>
+
+
+            <div class="led-status">
+
+                <span class="led-label">
+                    STATUS
+                </span>
+
+                <span
+                    id="display-status"
+                    class="status-badge available">
+
+                    AVAILABLE
+
+                </span>
+
+            </div>
+
+        </div>
+
+
+        <!-- ========================================= -->
+        <!-- PROGRESS BAR -->
+        <!-- ========================================= -->
+
+        <div class="occupancy-progress">
+
+            <div class="progress-header">
+
+                <span>
+                    Occupancy
+                </span>
+
+                <span id="progress-text">
+                    0%
+                </span>
+
+            </div>
+
+
+            <div class="progress-background">
+
+                <div
+                    id="progress-bar"
+                    class="progress-bar"
+                    style="width: 0%;">
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ========================================= -->
+    <!-- CAMERA -->
+    <!-- ========================================= -->
+
+    <section class="dashboard-card">
+
+        <div class="camera-header">
+
+            <div>
+
+                <h2>
+                    Live Camera Monitoring
+                </h2>
+
+                <p class="section-description">
+
+                    The camera feed shows only the camera image.
+                    Occupancy information is displayed separately above.
+
+                </p>
+
+            </div>
+
+
+            <div
+                id="camera-status"
+                class="camera-status stopped">
+
+                CAMERA STOPPED
+
+            </div>
+
+        </div>
+
+
+        <!-- CAMERA SCREEN -->
+
+        <div class="camera-container">
+
+            <img
+                id="camera-feed"
+                class="camera-feed"
+                src=""
+                alt="Live Camera"
+            >
+
+
+            <div
+                id="camera-placeholder"
+                class="camera-placeholder">
+
+                <div class="camera-placeholder-icon">
+                    📹
+                </div>
+
+                <h3>
+                    Camera is stopped
+                </h3>
+
+                <p>
+                    Click "Start Live Camera" to begin monitoring.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- CAMERA BUTTONS -->
+
+        <div class="camera-controls">
+
+            <button
+                id="start-camera"
+                class="button start-button">
+
+                ▶ Start Live Camera
+
+            </button>
+
+
+            <button
+                id="stop-camera"
+                class="button stop-button">
+
+                ■ Stop Camera
+
+            </button>
+
+        </div>
+
+
+        <div
+            id="camera-message"
+            class="camera-message">
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<footer>
+
+    IRMAS © 2026 Intelligent Railway Management & Availability System
+
+</footer>
+
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+
+</html>

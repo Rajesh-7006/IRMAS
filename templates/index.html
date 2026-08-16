@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>IRMAS - Intelligent Railway Management</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+</head>
+
+<body>
+
+<header class="top-header">
+
+    <div class="logo">
+        IRMAS
+    </div>
+
+    <nav>
+
+        <a href="/">Home</a>
+
+        <a href="/login">Admin Login</a>
+
+    </nav>
+
+</header>
+
+
+<main class="container">
+
+    <section class="hero">
+
+        <div>
+
+            <h1>
+                Intelligent Railway Management & Availability System
+            </h1>
+
+            <p>
+                IRMAS provides intelligent railway monitoring,
+                passenger management and AI-based people detection.
+            </p>
+
+            <a href="/login"
+               class="button primary-button">
+
+                Admin Login
+
+            </a>
+
+        </div>
+
+    </section>
+
+
+    <section class="feature-grid">
+
+        <div class="feature-card">
+
+            <div class="feature-icon">
+                👥
+            </div>
+
+            <h2>
+                Free Space Management
+            </h2>
+
+            <p>
+                Monitor compartment occupancy and available
+                passenger capacity using camera-based monitoring.
+            </p>
+
+        </div>
+
+
+        <div class="feature-card">
+
+            <div class="feature-icon">
+                🤖
+            </div>
+
+            <h2>
+                AI People Detection
+            </h2>
+
+            <p>
+                YOLO running through ONNX Runtime detects
+                people in the live camera.
+            </p>
+
+        </div>
+
+
+        <div class="feature-card">
+
+            <div class="feature-icon">
+                📹
+            </div>
+
+            <h2>
+                Live Monitoring
+            </h2>
+
+            <p>
+                Railway administrators can monitor the
+                compartment through the dashboard.
+            </p>
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<footer>
+
+    IRMAS © 2026 Intelligent Railway Management & Availability System
+
+</footer>
+
+</body>
+
+</html>
