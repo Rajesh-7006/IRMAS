@@ -5,9 +5,13 @@ import onnxruntime as ort
 import threading
 import time
 import math
+import webbrowser
+import os
+import shutil
 
 
 app = Flask(__name__)
+
 
 # ==========================================================
 # FLASK SESSION
@@ -50,8 +54,7 @@ compartment_name = "Not Configured"
 
 total_capacity = 0
 
-# IMPORTANT:
-# This is now the number of people INSIDE the compartment.
+# Number of people currently INSIDE the compartment
 occupancy_count = 0
 
 
@@ -67,29 +70,25 @@ ADMIN_PASSWORD = "userRoot468"
 # PEOPLE TRACKING
 # ==========================================================
 
-# Each detected person gets a temporary ID.
-
 next_person_id = 1
 
 tracked_people = {}
 
-MAX_DISTANCE = 100
+MAX_DISTANCE = 130
 
-MAX_DISAPPEARED = 15
+MAX_DISAPPEARED = 30
 
 
 # ==========================================================
 # ENTRANCE COUNTING LINE
 # ==========================================================
 
-# Camera resolution is 640 x 480.
+# Camera resolution = 640 x 480
 #
-# The counting line is placed at 60% of the image height.
+# Counting line is placed at 60% of image height.
 #
-# TOP = ROOM / INSIDE
+# TOP = INSIDE
 # BOTTOM = OUTSIDE
-#
-# Person moving:
 #
 # BOTTOM -> TOP = ENTER
 # TOP -> BOTTOM = EXIT
@@ -211,9 +210,9 @@ def save_compartment():
     ).strip()
 
 
-    # -----------------------------
+    # ------------------------------------------------------
     # NAME
-    # -----------------------------
+    # ------------------------------------------------------
 
     if not name:
 
@@ -225,9 +224,9 @@ def save_compartment():
         )
 
 
-    # -----------------------------
+    # ------------------------------------------------------
     # CAPACITY
-    # -----------------------------
+    # ------------------------------------------------------
 
     try:
 
@@ -253,15 +252,15 @@ def save_compartment():
         )
 
 
-    # -----------------------------
+    # ------------------------------------------------------
     # SAVE
-    # -----------------------------
+    # ------------------------------------------------------
 
     compartment_name = name
 
     total_capacity = capacity
 
-    # New compartment starts empty.
+    # New compartment starts empty
     occupancy_count = 0
 
     reset_tracking()
@@ -669,39 +668,33 @@ def detect_person_boxes(frame):
 # TRACK PEOPLE AND COUNT ENTRANCE / EXIT
 # ==========================================================
 
-def update_people_tracking(
-    detections,
-    frame
-):
+def update_people_tracking(detections, frame):
 
     global tracked_people
     global next_person_id
     global occupancy_count
 
-
     frame_height, frame_width = frame.shape[:2]
 
+    # ------------------------------------------------------
+    # COUNTING LINE
+    # ------------------------------------------------------
 
-    # Counting line
     count_line_y = int(
-        frame_height
-        * COUNT_LINE_RATIO
+        frame_height * COUNT_LINE_RATIO
     )
 
-
     # ------------------------------------------------------
-    # CENTERS FROM DETECTIONS
+    # CURRENT DETECTION CENTERS
     # ------------------------------------------------------
 
     current_centers = []
-
     current_boxes = []
-
+    current_confidences = []
 
     for detection in detections:
 
         x, y, w, h = detection["box"]
-
 
         center_x = int(
             x + w / 2
@@ -711,36 +704,34 @@ def update_people_tracking(
             y + h / 2
         )
 
-
         current_centers.append(
-            (
-                center_x,
-                center_y
-            )
+            (center_x, center_y)
         )
 
         current_boxes.append(
             detection["box"]
         )
 
+        current_confidences.append(
+            detection["confidence"]
+        )
+
 
     # ------------------------------------------------------
-    # MARK EXISTING TRACKS AS NOT UPDATED
+    # MARK TRACKS AS NOT MATCHED
     # ------------------------------------------------------
 
     for person_id in tracked_people:
 
-        tracked_people[
-            person_id
-        ]["matched"] = False
+        tracked_people[person_id]["matched"] = False
 
-
-    # ------------------------------------------------------
-    # MATCH DETECTIONS TO TRACKS
-    # ------------------------------------------------------
 
     used_track_ids = set()
 
+
+    # ------------------------------------------------------
+    # MATCH DETECTIONS TO EXISTING TRACKS
+    # ------------------------------------------------------
 
     for index, center in enumerate(
         current_centers
@@ -760,10 +751,32 @@ def update_people_tracking(
 
             old_center = data["center"]
 
+            velocity = data.get(
+                "velocity",
+                (0, 0)
+            )
 
-            d = distance(
+
+            predicted_center = (
+                old_center[0] + velocity[0],
+                old_center[1] + velocity[1]
+            )
+
+
+            d_predicted = distance(
+                center,
+                predicted_center
+            )
+
+            d_current = distance(
                 center,
                 old_center
+            )
+
+
+            d = min(
+                d_predicted,
+                d_current
             )
 
 
@@ -780,78 +793,76 @@ def update_people_tracking(
 
         if best_id is not None:
 
-            data = tracked_people[
-                best_id
-            ]
+            data = tracked_people[best_id]
 
+            previous_center = data["center"]
 
-            previous_y = data[
-                "center"
-            ][1]
+            previous_y = previous_center[1]
 
             current_y = center[1]
 
 
-            # ----------------------------------------------
-            # ENTERING
-            #
-            # Bottom/outside -> top/room
-            # ----------------------------------------------
+            # Calculate motion
+            data["velocity"] = (
+                center[0] - previous_center[0],
+                center[1] - previous_center[1]
+            )
+
+
+            previous_side = data["side"]
+
+
+            if current_y < count_line_y:
+
+                current_side = "inside"
+
+            else:
+
+                current_side = "outside"
+
+
+            # --------------------------------------------------
+            # ENTRY: OUTSIDE -> INSIDE
+            # --------------------------------------------------
 
             if (
-                previous_y >= count_line_y
+                previous_side == "outside"
                 and
-                current_y < count_line_y
+                current_side == "inside"
             ):
 
-                # Prevent duplicate crossing
-                if not data["counted"]:
+                if (
+                    total_capacity <= 0
+                    or
+                    occupancy_count < total_capacity
+                ):
 
-                    if (
-                        total_capacity <= 0
-                        or
-                        occupancy_count
-                        < total_capacity
-                    ):
-
-                        occupancy_count += 1
+                    occupancy_count += 1
 
 
-                    data["counted"] = True
-
-
-            # ----------------------------------------------
-            # EXITING
-            #
-            # Top/room -> bottom/outside
-            # ----------------------------------------------
+            # --------------------------------------------------
+            # EXIT: INSIDE -> OUTSIDE
+            # --------------------------------------------------
 
             elif (
-                previous_y < count_line_y
+                previous_side == "inside"
                 and
-                current_y >= count_line_y
+                current_side == "outside"
             ):
 
-                if data["counted"]:
+                if occupancy_count > 0:
 
                     occupancy_count -= 1
 
 
-                    if occupancy_count < 0:
-
-                        occupancy_count = 0
-
-
-                    data["counted"] = False
-
+            # Update tracking
+            data["side"] = current_side
 
             data["center"] = center
 
             data["box"] = current_boxes[index]
 
-            data["confidence"] = detections[
-                index
-            ]["confidence"]
+            data["confidence"] = current_confidences[index]
 
             data["disappeared"] = 0
 
@@ -874,31 +885,41 @@ def update_people_tracking(
             next_person_id += 1
 
 
-            tracked_people[
-                person_id
-            ] = {
+            # Person is not counted immediately.
+            # They must cross the counting line.
 
-                "center": center,
+            initial_side = (
+                "inside"
+                if center[1] < count_line_y
+                else "outside"
+            )
 
-                "box": current_boxes[
-                    index
-                ],
+
+            tracked_people[person_id] = {
+
+                "center":
+                    center,
+
+                "previous_center":
+                    center,
+
+                "velocity":
+                    (0, 0),
+
+                "box":
+                    current_boxes[index],
 
                 "confidence":
-                    detections[
-                        index
-                    ]["confidence"],
+                    current_confidences[index],
 
-                "disappeared": 0,
+                "disappeared":
+                    0,
 
-                "matched": True,
+                "matched":
+                    True,
 
-                # Person must cross line
-                # before counting.
-                "counted": (
-                    center[1]
-                    < count_line_y
-                )
+                "side":
+                    initial_side
             }
 
 
@@ -923,7 +944,8 @@ def update_people_tracking(
 
             if (
                 data["disappeared"]
-                > MAX_DISAPPEARED
+                >
+                MAX_DISAPPEARED
             ):
 
                 remove_ids.append(
@@ -953,7 +975,7 @@ def update_people_tracking(
 
     cv2.putText(
         frame,
-        "ENTRANCE COUNTING LINE",
+        "ENTRANCE / EXIT COUNTING LINE",
         (10, count_line_y - 10),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.55,
@@ -976,6 +998,7 @@ def update_people_tracking(
         x, y, w, h = data["box"]
 
         x2 = x + w
+
         y2 = y + h
 
 
@@ -990,13 +1013,28 @@ def update_people_tracking(
 
         cv2.putText(
             frame,
-            f"ID {person_id}",
+            f"ID {person_id} - {data['side'].upper()}",
             (x, max(25, y - 8)),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,
             (0, 255, 0),
             2
         )
+
+
+    # ------------------------------------------------------
+    # SHOW CURRENT OCCUPANCY
+    # ------------------------------------------------------
+
+    cv2.putText(
+        frame,
+        f"INSIDE: {occupancy_count}",
+        (10, 35),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.75,
+        (0, 255, 0),
+        2
+    )
 
 
     return frame
@@ -1071,8 +1109,10 @@ def generate_frames():
         yield (
             b"--frame\r\n"
             b"Content-Type: image/jpeg\r\n\r\n"
-            + frame_bytes
-            + b"\r\n"
+            +
+            frame_bytes
+            +
+            b"\r\n"
         )
 
 
@@ -1102,7 +1142,8 @@ def get_person_count():
 
     available = (
         total_capacity
-        - occupancy_count
+        -
+        occupancy_count
     )
 
 
@@ -1167,6 +1208,110 @@ def get_person_count():
 
 
 # ==========================================================
+# OPEN IRMAS IN MICROSOFT EDGE
+# ==========================================================
+
+def open_in_edge():
+
+    url = "http://127.0.0.1:5000"
+
+
+    # ------------------------------------------------------
+    # TRY TO FIND MICROSOFT EDGE
+    # ------------------------------------------------------
+
+    edge_path = shutil.which(
+        "msedge"
+    )
+
+
+    # ------------------------------------------------------
+    # COMMON EDGE INSTALLATION PATHS
+    # ------------------------------------------------------
+
+    possible_paths = [
+
+        os.path.expandvars(
+            r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+        ),
+
+        os.path.expandvars(
+            r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+        ),
+
+        os.path.expandvars(
+            r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"
+        )
+    ]
+
+
+    # ------------------------------------------------------
+    # SEARCH FOR EDGE
+    # ------------------------------------------------------
+
+    if edge_path is None:
+
+        for path in possible_paths:
+
+            if os.path.exists(path):
+
+                edge_path = path
+
+                break
+
+
+    # ------------------------------------------------------
+    # OPEN EDGE
+    # ------------------------------------------------------
+
+    if edge_path:
+
+        try:
+
+            webbrowser.register(
+                "edge",
+                None,
+                webbrowser.BackgroundBrowser(
+                    edge_path
+                )
+            )
+
+
+            webbrowser.get(
+                "edge"
+            ).open(
+                url
+            )
+
+
+            print(
+                "Microsoft Edge opened successfully."
+            )
+
+
+        except Exception as e:
+
+            print(
+                f"Could not open Edge automatically: {e}"
+            )
+
+            print(
+                f"Open manually: {url}"
+            )
+
+
+    else:
+
+        print(
+            "Microsoft Edge executable was not found."
+        )
+
+        print(
+            f"Open manually: {url}"
+        )
+
+
+# ==========================================================
 # RUN SERVER
 # ==========================================================
 
@@ -1179,7 +1324,7 @@ if __name__ == "__main__":
     )
 
     print(
-        "        IRMAS SERVER"
+        "           IRMAS SERVER"
     )
 
     print(
@@ -1187,7 +1332,7 @@ if __name__ == "__main__":
     )
 
     print(
-        "Open Chrome or Edge:"
+        "IRMAS URL:"
     )
 
     print(
@@ -1200,6 +1345,20 @@ if __name__ == "__main__":
 
     print()
 
+
+    # ------------------------------------------------------
+    # OPEN MICROSOFT EDGE
+    # ------------------------------------------------------
+
+    threading.Timer(
+        1.5,
+        open_in_edge
+    ).start()
+
+
+    # ------------------------------------------------------
+    # START FLASK
+    # ------------------------------------------------------
 
     app.run(
         host="127.0.0.1",
